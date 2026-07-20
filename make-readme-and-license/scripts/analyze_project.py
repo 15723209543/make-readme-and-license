@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""Build a privacy-conscious evidence index for a project directory or ZIP."""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+
+SKIP_PARTS = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".vs",
+    ".idea",
+    ".vscode",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+    "bower_components",
+    "vendor",
+    "dist",
+    "build",
+    "out",
+    "target",
+    "debug",
+    "release",
+    "x64",
+    "x86",
+    "coverage",
+    ".venv",
+    "venv",
+    "env",
+}
+
+TEXT_EXTENSIONS = {
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx",
+    ".cs",
+    ".java",
+    ".kt",
+    ".kts",
+    ".go",
+    ".rs",
+    ".py",
+    ".pyw",
+    ".js",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".vue",
+    ".svelte",
+    ".html",
+    ".htm",
+    ".css",
+    ".scss",
+    ".less",
+    ".php",
+    ".rb",
+    ".swift",
+    ".m",
+    ".mm",
+    ".sh",
+    ".ps1",
+    ".bat",
+    ".cmd",
+    ".sql",
+    ".md",
+    ".txt",
+    ".rst",
+    ".adoc",
+    ".json",
+    ".jsonc",
+    ".xml",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".properties",
+    ".gradle",
+    ".cmake",
+    ".sln",
+    ".vcxproj",
+    ".csproj",
+    ".fsproj",
+    ".props",
+    ".targets",
+    ".dev",
+    ".ino",
+    ".uvproj",
+    ".uvprojx",
+    ".gitignore",
+    ".gitattributes",
+}
+
+LANGUAGE_EXTENSIONS = {
+    "C": {".c"},
+    "C++": {".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"},
+    "C#": {".cs"},
+    "Java": {".java"},
+    "Kotlin": {".kt", ".kts"},
+    "Go": {".go"},
+    "Rust": {".rs"},
+    "Python": {".py", ".pyw"},
+    "JavaScript": {".js", ".jsx"},
+    "TypeScript": {".ts", ".tsx"},
+    "Vue": {".vue"},
+    "Svelte": {".svelte"},
+    "HTML": {".html", ".htm"},
+    "CSS": {".css", ".scss", ".less"},
+    "PHP": {".php"},
+    "Ruby": {".rb"},
+    "Swift/Objective-C": {".swift", ".m", ".mm"},
+    "Shell": {".sh", ".ps1", ".bat", ".cmd"},
+    "SQL": {".sql"},
+}
+
+MANIFEST_NAMES = {
+    "package.json",
+    "pyproject.toml",
+    "requirements.txt",
+    "pipfile",
+    "poetry.lock",
+    "cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "cmakelists.txt",
+    "makefile",
+    "dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "composer.json",
+    "gemfile",
+}
+
+DOC_NAMES = {
+    "readme",
+    "license",
+    "licence",
+    "copying",
+    "changelog",
+    "changes",
+    "history",
+    "releases",
+    "contributing",
+}
+
+ENTRY_NAMES = {
+    "main.c",
+    "main.cc",
+    "main.cpp",
+    "main.cxx",
+    "main.py",
+    "app.py",
+    "server.py",
+    "manage.py",
+    "index.js",
+    "index.ts",
+    "app.js",
+    "app.ts",
+    "program.cs",
+    "main.java",
+    "main.go",
+    "main.rs",
+    "index.html",
+}
+
+SENSITIVE_PATTERNS = [
+    ("email", re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)),
+    ("mainland_phone", re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")),
+    (
+        "windows_user_path",
+        re.compile(r"\b[A-Za-z]:\\(?:Users|Documents and Settings)\\[^\\\s]+", re.I),
+    ),
+    ("unix_home_path", re.compile(r"(?:/Users|/home)/[^/\s]+")),
+    (
+        "private_key",
+        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    ),
+    (
+        "credential_assignment",
+        re.compile(
+            r"(?i)\b(?:api[_-]?key|access[_-]?token|secret|password|passwd)\b"
+            r"\s*[:=]\s*[\"']?[^\s\"']{8,}"
+        ),
+    ),
+    (
+        "credential_url",
+        re.compile(r"https?://[^/\s:@]+:[^@\s/]+@", re.I),
+    ),
+]
+
+VERSION_PATTERN = re.compile(
+    r"(?i)(?<![A-Za-z0-9])v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?)"
+)
+
+
+@dataclass
+class ProjectFile:
+    path: str
+    size: int
+    mtime: str | None
+    data: bytes | None
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", help="Project directory or ZIP file")
+    parser.add_argument("--output", required=True, help="Evidence JSON output path")
+    parser.add_argument("--max-files", type=int, default=6000)
+    parser.add_argument("--max-text-bytes", type=int, default=1_500_000)
+    return parser.parse_args()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest().upper()
+
+
+def is_skipped(path: PurePosixPath) -> bool:
+    return any(part.lower() in SKIP_PARTS for part in path.parts[:-1])
+
+
+def safe_zip_member(name: str) -> bool:
+    normalized = name.replace("\\", "/")
+    pure = PurePosixPath(normalized)
+    return (
+        bool(normalized)
+        and not normalized.startswith("/")
+        and not re.match(r"^[A-Za-z]:", normalized)
+        and ".." not in pure.parts
+    )
+
+
+def format_zip_time(info: zipfile.ZipInfo) -> str | None:
+    try:
+        value = dt.datetime(*info.date_time, tzinfo=dt.timezone.utc)
+        return value.isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def looks_textual(path: PurePosixPath) -> bool:
+    name = path.name.lower()
+    suffix = Path(name).suffix.lower()
+    return (
+        suffix in TEXT_EXTENSIONS
+        or name in MANIFEST_NAMES
+        or name.startswith(("readme", "license", "licence", "changelog"))
+    )
+
+
+def iter_directory(
+    root: Path, max_files: int, max_text_bytes: int
+) -> tuple[list[ProjectFile], int]:
+    files: list[ProjectFile] = []
+    skipped = 0
+    for current, dirs, names in os.walk(root):
+        current_path = Path(current)
+        dirs[:] = sorted(
+            d for d in dirs if d.lower() not in SKIP_PARTS and not d.startswith(".git")
+        )
+        for name in sorted(names):
+            path = current_path / name
+            relative = PurePosixPath(path.relative_to(root).as_posix())
+            if is_skipped(relative) or path.is_symlink():
+                skipped += 1
+                continue
+            if len(files) >= max_files:
+                skipped += 1
+                continue
+            try:
+                stat = path.stat()
+                data = (
+                    path.read_bytes()
+                    if stat.st_size <= max_text_bytes and looks_textual(relative)
+                    else None
+                )
+                files.append(
+                    ProjectFile(
+                        relative.as_posix(),
+                        stat.st_size,
+                        dt.datetime.fromtimestamp(
+                            stat.st_mtime, tz=dt.timezone.utc
+                        ).isoformat(),
+                        data,
+                    )
+                )
+            except OSError:
+                skipped += 1
+    return files, skipped
+
+
+def iter_zip(
+    archive: Path, max_files: int, max_text_bytes: int
+) -> tuple[list[ProjectFile], int, list[str]]:
+    files: list[ProjectFile] = []
+    skipped = 0
+    unsafe: list[str] = []
+    with zipfile.ZipFile(archive) as handle:
+        for info in sorted(handle.infolist(), key=lambda item: item.filename):
+            if info.is_dir():
+                continue
+            if not safe_zip_member(info.filename):
+                unsafe.append(info.filename)
+                skipped += 1
+                continue
+            relative = PurePosixPath(info.filename.replace("\\", "/"))
+            if is_skipped(relative) or len(files) >= max_files:
+                skipped += 1
+                continue
+            data = None
+            if info.file_size <= max_text_bytes and looks_textual(relative):
+                try:
+                    data = handle.read(info)
+                except (OSError, RuntimeError, zipfile.BadZipFile):
+                    skipped += 1
+                    continue
+            files.append(
+                ProjectFile(
+                    relative.as_posix(),
+                    info.file_size,
+                    format_zip_time(info),
+                    data,
+                )
+            )
+    return files, skipped, unsafe
+
+
+def decode_text(data: bytes | None) -> str | None:
+    if data is None or b"\x00" in data[:8192]:
+        return None
+    for encoding in ("utf-8-sig", "gb18030", "utf-16", "latin-1"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return None
+
+
+def classify_file(path: str) -> set[str]:
+    pure = PurePosixPath(path)
+    lower_name = pure.name.lower()
+    stem = Path(lower_name).stem
+    suffix = Path(lower_name).suffix.lower()
+    categories: set[str] = set()
+    if lower_name in MANIFEST_NAMES or suffix in {
+        ".sln",
+        ".vcxproj",
+        ".csproj",
+        ".fsproj",
+        ".dev",
+        ".uvproj",
+        ".uvprojx",
+    }:
+        categories.add("build_or_manifest")
+    if lower_name in ENTRY_NAMES:
+        categories.add("entrypoint_candidate")
+    if stem in DOC_NAMES or any(lower_name.startswith(f"{name}.") for name in DOC_NAMES):
+        categories.add("documentation")
+    if "test" in lower_name or any(part.lower() in {"test", "tests"} for part in pure.parts):
+        categories.add("test")
+    if lower_name.startswith(".env") or "config" in lower_name or "settings" in lower_name:
+        categories.add("configuration")
+    if "license" in lower_name or "licence" in lower_name or lower_name == "copying":
+        categories.add("license")
+    return categories
+
+
+def line_number(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def scan_sensitive(path: str, text: str) -> list[dict[str, object]]:
+    findings: list[dict[str, object]] = []
+    for kind, pattern in SENSITIVE_PATTERNS:
+        for match in pattern.finditer(text):
+            findings.append(
+                {
+                    "path": path,
+                    "line": line_number(text, match.start()),
+                    "kind": kind,
+                    "value": "<redacted>",
+                }
+            )
+            if len(findings) >= 30:
+                return findings
+    return findings
+
+
+def collect_versions(path: str, text: str) -> list[dict[str, object]]:
+    if not (
+        any(token in path.lower() for token in ("readme", "change", "history", "release"))
+        or Path(path).name.lower() in MANIFEST_NAMES
+    ):
+        return []
+    evidence: list[dict[str, object]] = []
+    for match in VERSION_PATTERN.finditer(text):
+        evidence.append(
+            {
+                "version": match.group(0),
+                "path": path,
+                "line": line_number(text, match.start()),
+            }
+        )
+        if len(evidence) >= 20:
+            break
+    return evidence
+
+
+def language_counts(extension_counts: collections.Counter[str]) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for language, extensions in LANGUAGE_EXTENSIONS.items():
+        count = sum(extension_counts.get(extension, 0) for extension in extensions)
+        if count:
+            result[language] = count
+    return dict(sorted(result.items(), key=lambda item: (-item[1], item[0])))
+
+
+def run_git(root: Path, args: list[str]) -> str | None:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), *args],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        return completed.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def sanitize_remote(value: str | None) -> str | None:
+    if not value:
+        return None
+    return re.sub(r"(https?://)[^/@\s]+@", r"\1<redacted>@", value)
+
+
+def git_evidence(root: Path) -> dict[str, object] | None:
+    if not (root / ".git").exists():
+        return None
+    tags_raw = run_git(
+        root,
+        [
+            "tag",
+            "--sort=-creatordate",
+            "--format=%(refname:short)%09%(creatordate:short)%09%(subject)",
+        ],
+    )
+    log_raw = run_git(
+        root,
+        [
+            "log",
+            "-n",
+            "30",
+            "--date=short",
+            "--pretty=format:%h%09%ad%09%s",
+        ],
+    )
+    remote = sanitize_remote(run_git(root, ["remote", "get-url", "origin"]))
+    return {
+        "origin": remote,
+        "tags": tags_raw.splitlines()[:50] if tags_raw else [],
+        "recent_commits": log_raw.splitlines() if log_raw else [],
+    }
+
+
+def main() -> int:
+    args = parse_args()
+    project = Path(args.project).expanduser().resolve()
+    output = Path(args.output).expanduser().resolve()
+    if not project.exists():
+        print(f"ERROR: project does not exist: {project}", file=sys.stderr)
+        return 2
+
+    unsafe_members: list[str] = []
+    if project.is_dir():
+        files, skipped = iter_directory(project, args.max_files, args.max_text_bytes)
+        source_kind = "directory"
+        input_hash = None
+        git = git_evidence(project)
+        root_name = project.name
+    elif project.is_file() and zipfile.is_zipfile(project):
+        files, skipped, unsafe_members = iter_zip(
+            project, args.max_files, args.max_text_bytes
+        )
+        source_kind = "zip"
+        input_hash = sha256_file(project)
+        git = None
+        root_name = project.stem
+    else:
+        print("ERROR: project must be a directory or readable ZIP", file=sys.stderr)
+        return 2
+
+    extensions: collections.Counter[str] = collections.Counter()
+    categories: dict[str, list[str]] = collections.defaultdict(list)
+    sensitive: list[dict[str, object]] = []
+    versions: list[dict[str, object]] = []
+    top_level: set[str] = set()
+    decoded_files = 0
+
+    for item in files:
+        pure = PurePosixPath(item.path)
+        if pure.parts:
+            top_level.add(pure.parts[0])
+        suffix = Path(pure.name).suffix.lower() or "<no-extension>"
+        extensions[suffix] += 1
+        for category in classify_file(item.path):
+            if len(categories[category]) < 200:
+                categories[category].append(item.path)
+        text = decode_text(item.data)
+        if text is None:
+            continue
+        decoded_files += 1
+        if len(sensitive) < 500:
+            sensitive.extend(scan_sensitive(item.path, text))
+            sensitive = sensitive[:500]
+        if len(versions) < 300:
+            versions.extend(collect_versions(item.path, text))
+            versions = versions[:300]
+
+    report = {
+        "schema_version": 1,
+        "generated_at": dt.datetime.now(tz=dt.timezone.utc).isoformat(),
+        "source": {
+            "kind": source_kind,
+            "name": project.name,
+            "root_name": root_name,
+            "sha256": input_hash,
+        },
+        "limits": {
+            "max_files": args.max_files,
+            "max_text_bytes_per_file": args.max_text_bytes,
+        },
+        "counts": {
+            "indexed_files": len(files),
+            "decoded_text_files": decoded_files,
+            "skipped_files": skipped,
+        },
+        "top_level_entries": sorted(top_level),
+        "extension_counts": dict(
+            sorted(extensions.items(), key=lambda item: (-item[1], item[0]))
+        ),
+        "language_file_counts": language_counts(extensions),
+        "key_files": {key: sorted(value) for key, value in sorted(categories.items())},
+        "version_evidence": versions,
+        "git_evidence": git,
+        "privacy_or_secret_indicators": sensitive,
+        "unsafe_zip_members": unsafe_members,
+        "review_notice": (
+            "This is a triage index, not proof that a feature works. Review cited source "
+            "files before writing README claims. Sensitive values are intentionally redacted."
+        ),
+    }
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"Evidence report: {output}")
+    print(
+        f"Indexed {len(files)} files; decoded {decoded_files}; "
+        f"privacy/secret indicators {len(sensitive)}; unsafe ZIP members {len(unsafe_members)}"
+    )
+    return 1 if unsafe_members else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

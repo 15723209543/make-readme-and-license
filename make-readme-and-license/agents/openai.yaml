@@ -1,0 +1,4 @@
+interface:
+  display_name: "生成 README 与 LICENSE"
+  short_description: "基于项目证据填写、删减并重排标题编号，生成 README 和 LICENSE"
+  default_prompt: "Use $make-readme-and-license to inspect my project and generate verified README.md and LICENSE.md files."
