@@ -27,7 +27,96 @@
 
 ---
 
-## 2. 项目简介
+## 2. Codex 安装与 Skill 调用
+
+### 2.1 安装 Codex CLI
+
+使用 npm 安装 Codex CLI：
+
+```bash
+npm install -g @openai/codex
+```
+
+安装完成后，在项目目录中运行：
+
+```bash
+codex
+```
+
+首次运行时按提示使用 ChatGPT 账号或其他可用方式登录。
+
+### 2.2 安装本 Skill
+
+推荐将完整的 `make-readme-and-license` 文件夹安装到用户级 Skill 目录，并确保 `SKILL.md` 位于以下路径：
+
+```text
+$HOME/.agents/skills/make-readme-and-license/SKILL.md
+```
+
+Windows PowerShell：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
+Expand-Archive -Path ".\make-readme-and-license.zip" -DestinationPath "$HOME\.agents\skills" -Force
+```
+
+macOS 或 Linux：
+
+```bash
+mkdir -p "$HOME/.agents/skills"
+unzip make-readme-and-license.zip -d "$HOME/.agents/skills"
+```
+
+安装后重新启动 Codex；也可以在仓库根目录的 `.agents/skills/` 中安装本 Skill，仅供该仓库使用。
+
+### 2.3 使用 Codex 网页版
+
+打开 Codex 网页版并使用 ChatGPT 账号登录：
+
+```text
+https://chatgpt.com/codex
+```
+
+首次使用时，根据页面提示连接 GitHub，并授权 Codex 访问需要处理的仓库。为了让云端任务能够读取本 Skill，推荐将完整的 `make-readme-and-license` 文件夹放入目标仓库并提交到以下位置：
+
+```text
+<目标仓库>/.agents/skills/make-readme-and-license/SKILL.md
+```
+
+在 Codex 网页版中选择目标仓库和分支后，直接发送以下提示词：
+
+```text
+请先完整读取并严格执行 `.agents/skills/make-readme-and-license/SKILL.md`。
+请根据当前仓库中的真实证据和 Skill 内置模板生成 README.md 与 LICENSE.md，完成全部校验后提供完成版文件夹和 ZIP。不得虚构项目功能、环境、版本、日期、运行结果或第三方许可证。
+
+当前版本号：<当前版本号>
+历史版本：<无，或可核验的真实历史版本>
+作者名：<作者名>
+联系邮箱：<联系邮箱>
+GitHub 仓库地址：<GitHub 仓库地址>
+```
+
+### 2.4 推荐调用方式
+
+在 Codex CLI 或 IDE 中输入 `/skills`，或输入 `$` 后选择 `make-readme-and-license`，再发送以下推荐提示词：
+
+```text
+$make-readme-and-license
+
+请完整读取并严格执行该 Skill。
+项目文件：<项目文件夹或项目 ZIP>
+当前版本号：<当前版本号>
+历史版本：<无，或可核验的真实历史版本>
+作者名：<作者名>
+联系邮箱：<联系邮箱>
+GitHub 仓库地址：<GitHub 仓库地址>
+
+请根据项目中的真实证据和 Skill 内置模板生成 README.md 与 LICENSE.md，完成校验后提供完成版文件夹和 ZIP。不得虚构项目功能、环境、版本、日期、运行结果或第三方许可证。
+```
+
+---
+
+## 3. 项目简介
 
 本项目实现了一个在支持 Skill 机制的宿主环境中运行的README 与 LICENSE 自动生成 Skill。程序启动后，用户首先进入任务输入界面，可以设置或选择：
 
@@ -38,9 +127,9 @@
 
 ---
 
-## 3. 已实现功能
+## 4. 已实现功能
 
-### 3.1 基础功能
+### 4.1 基础功能
 
 - 支持对项目文件夹或 ZIP 建立证据索引；
 - 支持从固定模板副本生成 README.md；
@@ -49,7 +138,7 @@
 - 支持校验 UTF-8 编码、固定文字、标题编号与交付结构；
 - 支持完成版文件夹与 ZIP 打包交付。
 
-### 3.2 设置与配置
+### 4.2 设置与配置
 
 - 支持设置项目文件夹或项目 ZIP；
 - 支持设置当前版本号与历史版本；
@@ -59,7 +148,7 @@
 - 对非法设置进行错误提示并停止交付。
 
 
-### 3.3 核心规则或业务功能
+### 4.3 核心规则或业务功能
 
 - 安全读取项目目录或 ZIP 并提取可核验证据；
 - README 仅执行允许的占位符替换、整行删减与标题数字重排；
@@ -70,7 +159,7 @@
 
 ---
 
-## 4. 运行环境
+## 5. 运行环境
 
 运行本项目需要以下环境：
 
@@ -83,16 +172,16 @@
 
 ---
 
-## 5. 运行方法
+## 6. 运行方法
 
-### 5.1 使用命令行运行
+### 6.1 使用命令行运行
 
 ```bash
 python scripts/analyze_project.py <项目文件夹或ZIP> --output <工作目录>/project-evidence.json
 python scripts/validate_delivery.py <完成版文件夹> --project-name "<项目名称>" --english-name "<项目英文名称>" --current-version "<当前版本号>" --author "<作者名>" --contact "<联系邮箱>" --repository "<GitHub地址>" --year "<年份>" --generation-date "<YYYY-MM-DD>" && python scripts/package_delivery.py <完成版文件夹> --output <项目名>-README-LICENSE-完成版.zip
 ```
 
-### 5.2 常见运行问题
+### 6.2 常见运行问题
 
 #### 1. 中文乱码
 
@@ -100,7 +189,7 @@ python scripts/validate_delivery.py <完成版文件夹> --project-name "<项目
 
 ---
 
-## 6. 项目结构
+## 7. 项目结构
 
 ```text
 make-readme-and-license/
@@ -113,9 +202,9 @@ make-readme-and-license/
 
 ---
 
-## 7. 主要算法与实现思路
+## 8. 主要算法与实现思路
 
-### 7.1 项目证据提取与模板约束校验
+### 8.1 项目证据提取与模板约束校验
 
 该流程读取项目文件夹或 ZIP，建立证据索引，并在固定模板允许的修改范围内生成和校验交付文件。
 
@@ -134,13 +223,13 @@ make-readme-and-license/
 时间复杂度：`O(n)`  
 空间复杂度：`O(n)`
 
-### 7.2 隐私、密钥与路径模式扫描
+### 8.2 隐私、密钥与路径模式扫描
 
 遍历可解码文本并使用预定义模式检查邮箱、电话号码、本地路径、访问凭据、私钥和带凭据 URL，同时核对最终文件中的授权联系邮箱。
 
 ---
 
-## 8. 当前版本说明
+## 9. 当前版本说明
 
 ### v1.3
 
@@ -162,7 +251,7 @@ make-readme-and-license/
 
 ---
 
-## 9. 已知限制
+## 10. 已知限制
 
 - 当前版本仅保证在Python 3.13 标准库环境运行；
 - 当前未实现自动化测试文件；
@@ -171,7 +260,7 @@ make-readme-and-license/
 
 ---
 
-## 10. 第三方组件与许可证
+## 11. 第三方组件与许可证
 
 本项目自身的授权方式见：[`LICENSE.md`](./LICENSE.md)
 
@@ -179,7 +268,7 @@ make-readme-and-license/
 
 ---
 
-## 11. 版权与使用声明
+## 12. 版权与使用声明
 
 本项目的版权归属、授权范围、使用限制和免责声明等内容，以仓库根目录中的 [`LICENSE.md`](./LICENSE.md) 为准。
 
@@ -187,7 +276,7 @@ make-readme-and-license/
 
 ---
 
-## 12. 隐私说明
+## 13. 隐私说明
 
 公开仓库建议只保留：
 
@@ -212,7 +301,7 @@ make-readme-and-license/
 
 ---
 
-## 13. 联系方式
+## 14. 联系方式
 
 如需交流项目实现思路或反馈问题，可通过以下邮箱联系：
 
@@ -228,7 +317,7 @@ https://github.com/15723209543
 
 ---
 
-## 14. 结语
+## 15. 结语
 
 v1.3的重点不只是增加项目证据索引与交付校验，而是将模板保护、隐私扫描和打包校验模块正式接入原有项目分析与文档生成流程。现在，项目文件夹、项目 ZIP、命令行脚本或 Skill 调用入口最终都通过同一套证据核验与模板校验接口执行操作，从而减少不同操作方式之间的逻辑不一致。
 
