@@ -1,6 +1,6 @@
 ---
 name: make-readme-and-license
-description: Generate evidence-grounded README.md and custom LICENSE.md files from a supplied project directory or project archive, the fixed bundled Chinese templates, current and historical version metadata, author name, contact email, and GitHub repository URL. Preserve template assets byte-for-byte, replace only permitted placeholders in retained README lines, delete inapplicable template rows or sections, renumber retained headings without gaps, keep the LICENSE legal text exact, scan for privacy or secrets, validate the result, and deliver both a completed folder and ZIP. Use when the user invokes $make-readme-and-license, types the compatibility alias $make_readme_and_license, uploads this skill ZIP to web ChatGPT/GPT and asks for README/LICENSE generation, or asks in Chinese to 按模板生成、补全、重写或校验项目 README 和 LICENSE。
+description: Generate evidence-grounded README.md and custom LICENSE.md files from a supplied project directory or project archive, the fixed bundled Chinese templates, current and historical version metadata, author name, contact email, and GitHub repository URL. Preserve template assets byte-for-byte, replace only permitted placeholders in retained README lines, remove every template authoring prompt, delete inapplicable rows or sections, renumber retained headings without gaps, keep the LICENSE legal text exact, scan for privacy or secrets, validate the result, and deliver both a completed folder and ZIP. Use when the user invokes $make-readme-and-license, types the compatibility alias $make_readme_and_license, uploads this skill ZIP to web ChatGPT/GPT and asks for README/LICENSE generation, or asks in Chinese to 按模板生成、补全、重写或校验项目 README 和 LICENSE。
 ---
 
 # 生成 README 与 LICENSE
@@ -16,8 +16,14 @@ description: Generate evidence-grounded README.md and custom LICENSE.md files fr
    - 删除完成后，仅修改保留标题开头的数字编号，使各级编号连续。
 3. 标题编号是非占位符文字的唯一可修改例外。不得改写标题名称、移动内容、润色或新增模板固定文字；其他保留行中，除允许占位符本身外，其余字符、空白、顺序和标点必须保持原样。删除操作不能把多个模板片段拼成新行。
 4. 模板写明“没有则删除”“可以删除本章/本节”或“确认后可以删除”的内容必须照做。即使模板未明确提示，只要项目证据表明整行或整节不适用，也必须删除，不要用大量“无”“不适用”“未发现”填满模板。
-5. 删除全部模板编写提示、示例提示和最终“README 使用检查清单”。“待确认”“未验证”只用于不能安全省略的实质性风险或限制，不得作为批量占位内容。
-6. 最终 `LICENSE.md` 只能替换本文件明确列出的六类项目元数据 `[...]` 占位符。除这些占位符外，任何法律条款及格式均不得改变。
+5. 新 README 模板中的所有“填写要求”均为生成提示，不属于最终 README 正文：
+   - 先读取提示以判断章节是否保留；
+   - 删除开头完整的“填写要求标记说明”引用块；
+   - 删除每一行 `> **填写要求：必填/条件必填/建议保留/可选。** ...`，即使对应章节最终保留也必须删除该提示行；
+   - 删除模板示例、日期填写提示和其他仅面向编写者的说明。
+6. “必填”章节保留；“条件必填”仅在条件成立时保留；“建议保留”仅在有真实内容且有助于使用时保留；“可选”仅在确有项目价值时保留。删除章节后按规则连续重排标题编号。
+7. “待确认”“未验证”只用于不能安全省略的实质性风险或限制，不得作为批量占位内容。
+8. 最终 `LICENSE.md` 只能替换本文件明确列出的六类项目元数据 `[...]` 占位符。除这些占位符外，任何法律条款及格式均不得改变。
 
 ## 开始前
 
@@ -72,7 +78,7 @@ python <skill-dir>/scripts/analyze_project.py <项目文件夹或ZIP> --output <
 - 历史版本必须来自用户说明、Git 标签、提交记录、CHANGELOG 或已有发布文档。没有历史版本时删除旧版本对比和旧版本历史行，不得编造版本、日期或变更。
 - 作者、联系邮箱和 GitHub 地址逐字使用用户输入。模板要求邮箱；非邮箱联系方式不能直接填入“联系邮箱”字段，应先索取邮箱。
 - 项目名称优先取项目清单、解决方案、界面标题或仓库名。英文名无法确认时使用仓库名或项目中已有英文标识，不自行翻译。
-- README 的“代码写作日期”“发布日期”和当前版本历史日期统一填写 `generation_date`。历史版本日期仍只使用用户提供或项目可核验日期。
+- README 的“代码写作日期”和“发布日期”统一填写 `generation_date`；保留“版本历史”小节时，当前版本条目也使用 `generation_date`。历史版本日期仍只使用用户提供或项目可核验日期。
 - LICENSE 的版权年份固定取 `generation_date` 的四位年份。用户另有明确法律文本要求时先说明这超出本默认工作流，不自行改用其他年份。
 
 ### 4. 生成 README.md
@@ -84,8 +90,10 @@ python <skill-dir>/scripts/analyze_project.py <项目文件夹或ZIP> --output <
 - 在最终保留的模板行内逐个替换全部 `【...】` 占位符和 `[作者邮箱号]`。
 - 替换时移除该占位符的 `【` 与 `】`，但不得触碰其前后的固定文字。
 - 占位符替换内容必须留在原行内，不得通过占位符插入或删除换行。
+- 先读取每章/节后的“填写要求”并完成保留决策，再删除所有含“填写要求”的提示行；不得把“必填”“条件必填”“建议保留”“可选”及其解释保留在最终文件。
+- 删除开头“填写要求标记说明”引用块的标题和全部 `> - ...` 说明条目。
 - 删除与项目无关的表格行、列表项、小节或整章；没有可核验证据支撑的可选内容视为不适用并删除。
-- 删除所有面向 README 编写者的模板提示、示例说明和最终“README 使用检查清单”，不得把它们留在发布版 README 中。
+- 删除所有面向 README 编写者的模板提示、示例说明、日期填写提示和最终检查清单，不得把它们留在发布版 README 中。
 - 完成全部删减后统一重排标题编号：
   - 保留的 `##` 数字主章节按出现顺序编号为 `1.、2.、3.…`，不允许跳号；
   - 每个主章节下保留的 `###` 数字小节改为新的主章节号，并从 `.1` 连续编号；
@@ -97,8 +105,9 @@ python <skill-dir>/scripts/analyze_project.py <项目文件夹或ZIP> --output <
 - 模板要求描述而项目无对应功能时删除对应原模板行或章节，不得为了填满模板而虚构，也不得用连续的“不适用”代替删减。
 - 未实际运行时，可在“当前状态”或“已知限制”等不能安全省略的实质位置注明“根据静态代码审阅，未在当前环境运行验证”；不要在每个功能行重复。
 - 当前版本使用用户输入；没有历史版本时删除旧版本对比表和旧版本历史行，保留当前版本信息。
-- “代码写作日期”“发布日期”和当前版本历史日期必须使用 `generation_date`。
+- “代码写作日期”和“发布日期”必须使用 `generation_date`；若保留“版本历史”，当前版本条目必须同时包含当前版本号和 `generation_date`。
 - 联系方式使用用户提供的联系邮箱，GitHub 使用用户提供的仓库地址。
+- 新模板没有独立 GitHub 字段，因此必须在“项目简介”正文占位符的替换内容中写入用户提供的 GitHub 仓库地址；不得新增模板外行。
 - 完成后必须通过模板有序子序列与连续编号校验：允许删行和标题数字重排，但任何保留行除此以外只能发生允许的占位符替换。
 
 ### 5. 生成 LICENSE.md

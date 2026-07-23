@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 EXPECTED_TEMPLATE_HASHES = {
-    "README模板.md": "24ADB168CE60E1481EDCF15B576F8FE119D5C3E1E6A48CB838A26DB74DD6F671",
+    "README模板.md": "27373C4615E78D828F37C25E96C43F199754BFF1C491BCF6D659DF01BDF7B436",
     "LICENSE模版.md": "1B9115C00ED3E3743A9018FB72ED7D47F328F2ED25994CA7D821BDB3C241358F",
 }
 
@@ -47,12 +47,9 @@ README_REQUIRED_SECTION_TITLES = (
     "已实现功能",
     "运行环境",
     "运行方法",
-    "项目结构",
     "当前版本说明",
-    "第三方组件与许可证",
     "版权与使用声明",
     "联系方式",
-    "结语",
 )
 README_FORBIDDEN_INSTRUCTIONS = (
     "例如：多个子项目共用统一前置代码",
@@ -69,6 +66,10 @@ README_FORBIDDEN_INSTRUCTIONS = (
     "没有外部引擎或异步任务时删除本节",
     "没有第三方组件时可缩短本章",
     "正式发布前检查",
+)
+README_FORBIDDEN_PROMPT_PATTERNS = (
+    ("填写要求提示", re.compile(r"填写要求")),
+    ("填写要求标记说明条目", re.compile(r"(?m)^>\s*-\s+")),
 )
 README_FILLER_PATTERNS = (
     re.compile(r"不适用"),
@@ -408,10 +409,15 @@ def main() -> int:
         retained_instructions = [
             value for value in README_FORBIDDEN_INSTRUCTIONS if value in readme
         ]
-        if retained_instructions:
+        retained_prompt_labels = [
+            label
+            for label, pattern in README_FORBIDDEN_PROMPT_PATTERNS
+            if pattern.search(readme)
+        ]
+        if retained_instructions or retained_prompt_labels:
             errors.append(
                 "README.md still contains template authoring/deletion instructions: "
-                + "；".join(retained_instructions)
+                + "；".join(retained_instructions + retained_prompt_labels)
             )
         filler_count = sum(
             len(pattern.findall(readme)) for pattern in README_FILLER_PATTERNS
@@ -430,6 +436,10 @@ def main() -> int:
         version = normalized_version(args.current_version)
         if version and version not in readme:
             errors.append("README.md does not contain the current version")
+        if version and f"### v{version}" not in readme:
+            errors.append(
+                "README.md does not contain the required current-version heading"
+            )
         if generation_date_is_valid:
             required_date_rows = (
                 f"| 代码写作日期 | {generation_date} |",
@@ -440,14 +450,17 @@ def main() -> int:
                     errors.append(
                         "README.md must use the generation date in row: " + row
                     )
-            current_history = re.compile(
-                rf"(?m)^\|\s*v{re.escape(version)}\s*\|\s*"
-                rf"{re.escape(generation_date)}\s*\|"
+            version_history = re.search(
+                r"(?ms)^### 版本历史\s*\n(?P<body>.*?)(?=^#{2,3} |\Z)",
+                readme,
             )
-            if version and current_history.search(readme) is None:
-                errors.append(
-                    "README.md current-version history row must use the generation date"
-                )
+            if version_history is not None:
+                history_body = version_history.group("body")
+                if version not in history_body or generation_date not in history_body:
+                    errors.append(
+                        "README.md retained version-history section must include the "
+                        "current version and generation date"
+                    )
         scan_shared("README.md", readme, args.contact, errors, warnings)
 
     if license_text is not None and license_template is not None:
