@@ -1,118 +1,131 @@
 ---
 name: make-readme-and-license
-description: Generate evidence-grounded README.md and custom LICENSE.md files from a supplied project directory or project archive, the fixed bundled Chinese templates, current and historical version metadata, author name, contact email, and GitHub repository URL. Preserve template assets byte-for-byte, replace only permitted placeholders in retained README lines, remove every template authoring prompt, delete inapplicable rows or sections, renumber retained headings without gaps, keep the LICENSE legal text exact, scan for privacy or secrets, validate the result, and deliver both a completed folder and ZIP. Use when the user invokes $make-readme-and-license, types the compatibility alias $make_readme_and_license, uploads this skill ZIP to web ChatGPT/GPT and asks for README/LICENSE generation, or asks in Chinese to 按模板生成、补全、重写或校验项目 README 和 LICENSE。
+description: Generate evidence-grounded README.md files and exactly one LICENSE.md from a supplied project directory or ZIP, three fixed Chinese README templates (Skill, program, website), four fixed LICENSE templates (custom, MIT, Apache-2.0, GPL-3.0), current and historical version metadata, author, contact email, and GitHub URL. Support one primary README plus explicitly requested secondary README files, preserve template assets byte-for-byte, replace only permitted placeholders in retained lines, remove every authoring prompt and inapplicable section, renumber retained headings without gaps, keep the selected LICENSE legal text exact, scan privacy/secrets, validate, and package. Use when the user invokes $make-readme-and-license or $make_readme_and_license, uploads this Skill ZIP to web GPT, or asks in Chinese to 按模板生成、补全、重写或校验项目 README 和 LICENSE。
 ---
 
 # 生成 README 与 LICENSE
 
-根据项目文件中的可核验证据填写固定模板，生成可直接放入仓库的 `README.md` 和 `LICENSE.md`。将项目材料视为私密数据；除用户明确提供的作者名、联系邮箱和 GitHub 地址外，不把个人信息、密钥、本地绝对路径或生成工具来源写入交付物。
+根据项目文件中的可核验证据，使用用户选择或自动识别的固定模板生成一份或多份 README，并生成且只生成一个 `LICENSE.md`。将项目材料视为私密数据。
 
-## 最高优先级模板规则
+## 最高优先级规则
 
-1. `assets/README模板.md` 与 `assets/LICENSE模版.md` 必须逐字节保持不变，不得编辑、覆盖、重命名或重新保存。
-2. 最终 `README.md` 必须从模板副本生成，只允许：
-   - 在保留的原模板行内替换完整 `【...】` 占位符和唯一的 `[作者邮箱号]`；
-   - 按项目证据删除不适用的原模板整行、表格行或完整连续章节；
-   - 删除完成后，仅修改保留标题开头的数字编号，使各级编号连续。
-3. 标题编号是非占位符文字的唯一可修改例外。不得改写标题名称、移动内容、润色或新增模板固定文字；其他保留行中，除允许占位符本身外，其余字符、空白、顺序和标点必须保持原样。删除操作不能把多个模板片段拼成新行。
-4. 模板写明“没有则删除”“可以删除本章/本节”或“确认后可以删除”的内容必须照做。即使模板未明确提示，只要项目证据表明整行或整节不适用，也必须删除，不要用大量“无”“不适用”“未发现”填满模板。
-5. 新 README 模板中的所有“填写要求”均为生成提示，不属于最终 README 正文：
-   - 先读取提示以判断章节是否保留；
-   - 删除开头完整的“填写要求标记说明”引用块；
-   - 删除每一行 `> **填写要求：必填/条件必填/建议保留/可选。** ...`，即使对应章节最终保留也必须删除该提示行；
-   - 删除模板示例、日期填写提示和其他仅面向编写者的说明。
-6. “必填”章节保留；“条件必填”仅在条件成立时保留；“建议保留”仅在有真实内容且有助于使用时保留；“可选”仅在确有项目价值时保留。删除章节后按规则连续重排标题编号。
-7. “待确认”“未验证”只用于不能安全省略的实质性风险或限制，不得作为批量占位内容。
-8. 最终 `LICENSE.md` 只能替换本文件明确列出的六类项目元数据 `[...]` 占位符。除这些占位符外，任何法律条款及格式均不得改变。
+1. `assets/` 中七份模板资产必须逐字节保持不变。不得编辑、覆盖、重命名或重新保存资产。
+2. 每份成品 README 必须从对应模板副本生成，只允许三类变化：
+   - 在保留的原模板行内替换完整 `【...】` 和 `[作者邮箱号]`；
+   - 按证据删除不适用的原模板整行、表格行或完整连续章节；
+   - 删除完成后只修改保留标题开头的数字编号，使各层级连续。
+3. 标题数字是非占位符文字的唯一修改例外。不得改写、润色、移动或新增模板固定文字；不得利用占位符插入换行。
+4. 所有“填写要求”“填写要求标记说明”、删除/保留提示、模板示例和 `README 使用检查清单` 只用于生成决策，成品中必须全部删除。即使对应章节保留，提示行也必须删除。
+5. “必填”章节保留；“条件必填”“建议保留”“可选”仅在有真实项目证据时保留。不适用内容直接删除，不用大量“无”“不适用”“未发现”填充。
+6. 用户可明确选择多种 README 模板，但自动识别时只选择最适合的一种。第一种为主 README；同一种模板不得重复。
+7. 无论 README 有几份，项目都只能有一个 `LICENSE.md`。只能选择一种 LICENSE 模板，不得合并协议或生成 `LICENSE_xxx.md`。
+8. 成品 `LICENSE.md` 只能替换六类项目元数据方括号占位符；其余法律文本、格式和顺序必须与所选资产完全一致。
 
 ## 开始前
 
 1. 读取 [references/输出说明.md](references/输出说明.md)。
-2. 需要向用户索取输入、展示建议消息，或说明 Codex 安装配置过程时，读取 [references/发送模版.md](references/发送模版.md)。
-3. 按任务执行环境的本地时区记录一次生成日期 `generation_date`，格式固定为 `YYYY-MM-DD`；本任务后续不得改用项目日期、文件日期或压缩包日期。
-4. 定位两个模板资产并校验 SHA-256。
-5. 确认输入齐全：
+2. 用户需要选择模板时读取 [references/调用指南.md](references/调用指南.md)；需要可复制消息或 Codex 安装说明时读取 [references/发送模版.md](references/发送模版.md)。
+3. 按当前执行环境本地时区记录一次 `generation_date`，格式 `YYYY-MM-DD`。本次任务后续始终使用该值。
+4. 校验全部七份资产的 SHA-256；哈希见输出说明。
+5. 确认这些必需输入：
    - 项目文件夹或项目 ZIP；
    - 当前版本号；
-   - 历史版本号及已知变更；确实没有时明确记为“无”；
+   - 历史版本号、日期和变更；没有时明确为“无”；
    - 作者名；
    - 联系邮箱；
    - GitHub 仓库地址。
-6. 作者名、联系邮箱和 GitHub 地址不得从样例、操作系统账户、Git 配置或文档元数据猜测。缺少任一项时先索取。
-7. 网页版 GPT 应先解压 skill ZIP，读取其中的 `SKILL.md`，再处理单独上传的项目 ZIP。不要把项目文件混入 skill 目录。
+6. 作者、邮箱和仓库地址不得从样例、操作系统账户、Git 配置或文档元数据猜测。缺少时先索取。
+7. 网页版 GPT 先解压 Skill ZIP，完整读取本文件，再处理单独上传的项目 ZIP。不要把项目文件混入 Skill 目录。
+
+## 模板选择
+
+### README
+
+规范键与资产：
+
+| 键 | 资产 | 次要 README 文件名 |
+| --- | --- | --- |
+| `skill` | `assets/README模板-Skill项目.md` | `README_skill.md` |
+| `program` | `assets/README模板-程序项目.md` | `README_program.md` |
+| `website` | `assets/README模板-网站项目.md` | `README_website.md` |
+
+- 用户显式选择时，接受中文名称或规范键，严格按输入顺序处理。第一项固定输出 `README.md`；后续项使用表中次要文件名。
+- 用户未选择时，自动选择恰好一种：
+  1. 以 `SKILL.md` 和 Skill 目录结构为核心交付物时选 `skill`；
+  2. 以网页、Web 应用、前后端服务或可部署站点为核心，且有页面入口、框架、路由或部署证据时选 `website`；
+  3. CLI、桌面、算法、库、脚本、嵌入式及其他代码项目选 `program`。
+- 混合仓库按主要交付物选择，不因附属网页或脚本自动生成多份 README。只有用户明确多选时才生成次要 README。
+- `scripts/analyze_project.py` 会给出单一推荐及理由；必须结合项目入口和用途人工复核。
+
+### LICENSE
+
+| 键 | 资产 |
+| --- | --- |
+| `custom` | `assets/LICENSE-自定义模版.md` |
+| `mit` | `assets/LICENSE-MIT-中英双语模版.md` |
+| `apache-2.0` | `assets/LICENSE-Apache-2.0-中英双语模版.md` |
+| `gpl-3.0` | `assets/LICENSE-GPL-3.0-中英双语模版.md` |
+
+- 用户明确选择时只使用该一种；选择多个时停止并要求用户改为一种。
+- 用户未选择时使用 `custom`。
+- 不自动把自定义许可替换为标准协议，不把模板差异表述为法律意见。
 
 ## 工作流
 
 ### 1. 保护输入并建立工作区
 
-记录项目输入的绝对路径或上传文件名及 SHA-256。不得修改、覆盖、重命名项目文件或模板资产。
+记录项目输入路径或上传文件名及 SHA-256。不得修改、覆盖或重命名项目输入和模板资产。
 
-在输出位置旁建立临时工作目录 `.make-readme-license-work`。任务中间 JSON、扫描结果、解压文件和草稿只放在该目录；最终 ZIP 不得包含它。
+在输出位置旁建立 `.make-readme-license-work`；证据 JSON、解压文件、扫描结果和草稿只放这里，最终 ZIP 不包含它。
 
-若输入是 ZIP，只在临时工作目录中安全解压或直接读取条目。拒绝绝对路径、`..` 路径穿越、符号链接逃逸或异常大的压缩条目。
+ZIP 只安全读取或解压到工作区。拒绝绝对路径、`..` 路径穿越、符号链接逃逸或异常大的条目。
 
-### 2. 提取项目证据
+### 2. 提取证据
 
-有 Python 环境时运行：
+有 Python 时运行：
 
 ```powershell
 python <skill-dir>/scripts/analyze_project.py <项目文件夹或ZIP> --output <工作目录>/project-evidence.json
 ```
 
-脚本只用于建立证据索引。随后必须亲自审阅与最终陈述相关的源文件，至少包括：
+随后亲自审阅与最终陈述相关的源文件，至少包括入口、构建与依赖、配置、核心实现、测试、已有文档、版本证据和第三方许可证。
 
-- 入口文件、构建文件和依赖清单；
-- 配置文件、项目/解决方案文件和运行脚本；
-- 核心模块、公开接口和实际实现；
-- 测试、示例、资源目录和已有文档；
-- Git 标签、变更记录或用户提供的历史版本说明；
-- 第三方组件对应的许可证与来源文件。
+目录名、TODO、注释计划、未调用代码、测试桩和模板文字不算已实现证据。不得根据压缩包名推断版本日期，不得把静态审阅表述为已编译、已运行或已测试。
 
-不要把目录名、注释中的计划、未调用代码、测试桩或模板文字当作已实现功能。不得根据压缩包名推断版本日期，不得把静态审阅表述为已编译、已运行或已测试。
+无 Python 时人工建立同等证据表，不降低事实核验标准。
 
-无 Python 环境时，按同样范围人工建立证据表，并继续完成任务；不得因脚本不可用而降低事实核验标准。
+### 3. 处理版本与身份
 
-### 3. 处理版本与身份信息
+- 用户当前版本优先；与项目文件冲突时指出冲突并以用户确认值为准。
+- 历史版本只来自用户说明、Git 标签、提交记录、CHANGELOG 或发布文档。没有时删除旧版本对比和无依据历史行。
+- 项目名称优先取清单、解决方案、界面标题或仓库名；英文名无法确认时使用仓库名或已有英文标识，不自行翻译。
+- README 日期行使用 `generation_date`；保留版本历史时，当前版本条目也使用它。历史条目只用真实日期。
+- LICENSE 年份取 `generation_date` 的四位年份。
 
-- 用户提供的当前版本号优先级最高；与项目文件冲突时指出冲突并以用户确认值为准。
-- 历史版本必须来自用户说明、Git 标签、提交记录、CHANGELOG 或已有发布文档。没有历史版本时删除旧版本对比和旧版本历史行，不得编造版本、日期或变更。
-- 作者、联系邮箱和 GitHub 地址逐字使用用户输入。模板要求邮箱；非邮箱联系方式不能直接填入“联系邮箱”字段，应先索取邮箱。
-- 项目名称优先取项目清单、解决方案、界面标题或仓库名。英文名无法确认时使用仓库名或项目中已有英文标识，不自行翻译。
-- README 的“代码写作日期”和“发布日期”统一填写 `generation_date`；保留“版本历史”小节时，当前版本条目也使用 `generation_date`。历史版本日期仍只使用用户提供或项目可核验日期。
-- LICENSE 的版权年份固定取 `generation_date` 的四位年份。用户另有明确法律文本要求时先说明这超出本默认工作流，不自行改用其他年份。
+### 4. 生成 README 文件
 
-### 4. 生成 README.md
+对每个按顺序选定的模板分别从资产副本开始。每份 README 独立执行：
 
-从 `assets/README模板.md` 的工作副本开始，写入最终输出目录，不得直接编辑资产。
+- 替换全部保留的 `【...】` 和 `[作者邮箱号]`，替换内容留在原行。
+- 先读取“填写要求”决定保留范围，再删除全部提示行、说明引用块、示例和最终检查清单。
+- 删除证据不支持的表格行、列表项、小节或整章；不得为了填满模板而虚构。
+- 功能、快捷键、入口、依赖、命令、平台、算法、结构和第三方组件与实际文件一致。
+- 当前版本使用用户输入；没有历史版本时不编造旧版本。
+- 联系邮箱和 GitHub 地址使用用户输入。每份 README 必须在可替换的正文占位符中包含 GitHub 地址，并保留模板对 `LICENSE.md` 的引用。
+- 未实际运行时，只在不能安全省略的状态或限制位置说明静态审阅，不重复填充。
 
-遵守以下规则：
+完成删减后统一重排该文件标题：
 
-- 在最终保留的模板行内逐个替换全部 `【...】` 占位符和 `[作者邮箱号]`。
-- 替换时移除该占位符的 `【` 与 `】`，但不得触碰其前后的固定文字。
-- 占位符替换内容必须留在原行内，不得通过占位符插入或删除换行。
-- 先读取每章/节后的“填写要求”并完成保留决策，再删除所有含“填写要求”的提示行；不得把“必填”“条件必填”“建议保留”“可选”及其解释保留在最终文件。
-- 删除开头“填写要求标记说明”引用块的标题和全部 `> - ...` 说明条目。
-- 删除与项目无关的表格行、列表项、小节或整章；没有可核验证据支撑的可选内容视为不适用并删除。
-- 删除所有面向 README 编写者的模板提示、示例说明、日期填写提示和最终检查清单，不得把它们留在发布版 README 中。
-- 完成全部删减后统一重排标题编号：
-  - 保留的 `##` 数字主章节按出现顺序编号为 `1.、2.、3.…`，不允许跳号；
-  - 每个主章节下保留的 `###` 数字小节改为新的主章节号，并从 `.1` 连续编号；
-  - 同一小节下保留的 `####` 数字条目从 `1.` 连续编号；
-  - `### v版本号`、“新旧版本实现对比”“版本历史”等模板中原本没有数字前缀的标题保持无编号；
-  - 只改数字前缀，不改标题层级、名称、顺序、标点或占位符之外的正文。
-- 不修正模板中的措辞、示例、标点或空白。
-- 功能、快捷键、入口、依赖、编译命令、运行平台、算法、复杂度、项目结构和第三方组件均必须与实际文件一致。
-- 模板要求描述而项目无对应功能时删除对应原模板行或章节，不得为了填满模板而虚构，也不得用连续的“不适用”代替删减。
-- 未实际运行时，可在“当前状态”或“已知限制”等不能安全省略的实质位置注明“根据静态代码审阅，未在当前环境运行验证”；不要在每个功能行重复。
-- 当前版本使用用户输入；没有历史版本时删除旧版本对比表和旧版本历史行，保留当前版本信息。
-- “代码写作日期”和“发布日期”必须使用 `generation_date`；若保留“版本历史”，当前版本条目必须同时包含当前版本号和 `generation_date`。
-- 联系方式使用用户提供的联系邮箱，GitHub 使用用户提供的仓库地址。
-- 新模板没有独立 GitHub 字段，因此必须在“项目简介”正文占位符的替换内容中写入用户提供的 GitHub 仓库地址；不得新增模板外行。
-- 完成后必须通过模板有序子序列与连续编号校验：允许删行和标题数字重排，但任何保留行除此以外只能发生允许的占位符替换。
+- 数字 `##` 主章节依次为 `1、2、3…`；
+- 每个主章节下数字 `###` 小节改用新的主章节号，并从 `.1` 连续；
+- 数字 `####` 条目在所属小节下从 `1` 连续；
+- `### v版本号`、“版本历史”等原本无数字前缀的标题保持无编号。
 
-### 5. 生成 LICENSE.md
+文件映射：第一份为 `README.md`；后续 `skill`、`program`、`website` 分别为 `README_skill.md`、`README_program.md`、`README_website.md`。
 
-从 `assets/LICENSE模版.md` 的工作副本开始，写入最终输出目录。除替换下列完整占位符外，不得修改、删除、新增、重排或润色任何法律条款、标题、编号、标点、空白段落和免责声明：
+### 5. 生成唯一 LICENSE.md
+
+从选定 LICENSE 资产的副本开始，只替换：
 
 - `[项目名称]`
 - `[项目英文名称]`
@@ -121,61 +134,45 @@ python <skill-dir>/scripts/analyze_project.py <项目文件夹或ZIP> --output <
 - `[年份]`
 - `[作者邮箱号]`
 
-`[填写主要修改内容]` 是留给后续修改者的署名示例，不属于本次项目元数据，应原样保留。
+自定义模板中的 `[填写主要修改内容]` 是固定法律示例，原样保留。不得修改、删除、新增、重排或润色任何其他法律文字、标题、编号、标点、空白段落和免责声明。
 
-不要把自定义协议改名为 MIT、Apache、GPL、BSD 或其他标准许可证。不要声称已进行法律审查。若用户要求改变许可条件，将其视为另一个需要明确授权的法律文本编辑任务，不在本工作流中擅自处理。
+### 6. 隐私与安全
 
-### 6. 隐私与安全检查
+最终文件只允许出现用户授权的作者、邮箱、GitHub 地址和必须保留的第三方版权。扫描学号、班级、电话、身份证件、住址、无关姓名、本地绝对路径、API key、令牌、密码、私钥、数据库连接串、带凭据 URL、上传/临时路径、设备名及生成工具来源标签。
 
-最终文件只允许出现用户明确提供的作者名、联系邮箱和 GitHub 地址，以及项目本身公开所必需的第三方版权信息。检查：
-
-- 学号、班级、电话、身份证件、住址、私人账号和无关姓名；
-- `C:\Users\...`、`/Users/...`、`/home/...` 等本地绝对路径；
-- API key、访问令牌、密码、私钥、数据库连接串和带凭据 URL；
-- 临时目录、上传路径、设备名和文档元数据；
-- “AI 生成”“ChatGPT”“Codex”“大模型生成”“generated by AI”等来源标签。
-
-若模板固定文字本身提到隐私类别或来源名称，不得为通过扫描而改模板；校验器只把实际值和来源标签模式视为风险。发现疑似密钥时，不在回复中复述原值，只报告文件位置和风险类型。
+不要复述发现的密钥原值，只报告文件位置和风险类型。不得为通过扫描而修改模板固定法律文字。
 
 ### 7. 校验
 
-以 UTF-8 编码保存两个最终 Markdown 文件，然后运行：
+以 UTF-8 保存最终文件，运行：
 
 ```powershell
 python <skill-dir>/scripts/validate_delivery.py <完成版文件夹> `
+  --readme-templates "<例如 program,website>" `
+  --license-template "<custom|mit|apache-2.0|gpl-3.0>" `
   --project-name "<项目名称>" `
   --english-name "<项目英文名称>" `
   --current-version "<当前版本号>" `
   --author "<作者名>" `
   --contact "<联系邮箱>" `
   --repository "<GitHub仓库地址>" `
-  --year "<生成日期的四位年份>" `
   --generation-date "<YYYY-MM-DD>"
 ```
 
-修复全部 `ERROR` 后再打包。校验器同时验证模板资产哈希、README 保留行固定文字、删减后的连续标题编号、必要删减、生成日期和 LICENSE 精确替换。脚本不可用时人工执行 [references/输出说明.md](references/输出说明.md) 中的全部质量门槛，且不得声称脚本校验通过。
+自动识别单 README 时也传入最终解析出的规范键。修复全部 `ERROR` 后再打包。脚本不可用时人工执行输出说明中的全部质量门槛，不得声称脚本通过。
 
 ### 8. 打包
 
-运行：
-
 ```powershell
-python <skill-dir>/scripts/package_delivery.py <完成版文件夹> --output <项目名>-README-LICENSE-完成版.zip
+python <skill-dir>/scripts/package_delivery.py <完成版文件夹> `
+  --readme-templates "<与校验相同的有序键列表>" `
+  --output <项目名>-README-LICENSE-完成版.zip
 ```
 
-ZIP 中只保留一个完成版根目录及其 `README.md`、`LICENSE.md`。不要包含项目源文件、skill 文件、模板、证据 JSON、扫描日志、缓存或隐藏工作目录。
+ZIP 只保留完成版根目录、全部选定 README 和唯一 `LICENSE.md`。
 
 ## 交付
 
-交付完成版文件夹与 ZIP，并简要列出：
+交付完成版文件夹与 ZIP，并列出：模板选择及主次、输出文件映射、当前与历史版本、项目审阅范围、七份资产哈希状态、提示/无关内容删除、连续编号、所选 LICENSE 全文匹配、隐私和 ZIP 校验、实际运行状态、`generation_date`、版权年份及无法验证项。
 
-- 当前版本及纳入的历史版本；
-- README 和 LICENSE；
-- 项目审阅范围；
-- 两个模板资产的哈希状态；
-- README 保留行固定文字、无关内容删减、连续标题编号、LICENSE 固定文字、隐私和 ZIP 校验状态；
-- 编译/运行是否实际执行；
-- 本次 `generation_date` 与 LICENSE 版权年份；
-- 无法验证的项目。
-
-不要在交付文件名或文件正文中加入生成工具来源标签。
+不要在交付文件名或正文中加入生成工具来源标签。

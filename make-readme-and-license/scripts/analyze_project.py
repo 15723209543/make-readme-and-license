@@ -218,6 +218,23 @@ VERSION_PATTERN = re.compile(
     r"(?i)(?<![A-Za-z0-9])v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?)"
 )
 
+WEB_CONFIG_NAMES = {
+    "angular.json",
+    "astro.config.js",
+    "astro.config.mjs",
+    "next.config.js",
+    "next.config.mjs",
+    "next.config.ts",
+    "nuxt.config.js",
+    "nuxt.config.ts",
+    "svelte.config.js",
+    "vercel.json",
+    "vite.config.js",
+    "vite.config.ts",
+    "vue.config.js",
+}
+WEB_EXTENSIONS = {".html", ".htm", ".css", ".scss", ".less", ".jsx", ".tsx", ".vue", ".svelte"}
+
 
 @dataclass
 class ProjectFile:
@@ -444,6 +461,65 @@ def language_counts(extension_counts: collections.Counter[str]) -> dict[str, int
     return dict(sorted(result.items(), key=lambda item: (-item[1], item[0])))
 
 
+def recommend_readme_template(
+    files: list[ProjectFile], extension_counts: collections.Counter[str]
+) -> dict[str, object]:
+    """Recommend exactly one primary README template from project-shape evidence."""
+    paths = [PurePosixPath(item.path) for item in files]
+    lower_paths = [path.as_posix().lower() for path in paths]
+    names = [path.name.lower() for path in paths]
+
+    skill_hits = sorted(
+        path.as_posix()
+        for path in paths
+        if path.name.lower() == "skill.md"
+        or path.as_posix().lower().endswith("/agents/openai.yaml")
+    )
+    if any(path.name.lower() == "skill.md" for path in paths):
+        return {
+            "template": "skill",
+            "confidence": "high",
+            "reason_codes": ["skill_md_present", *skill_hits[:5]],
+        }
+
+    web_hits: list[str] = []
+    for path, lower in zip(paths, lower_paths):
+        if path.name.lower() in WEB_CONFIG_NAMES:
+            web_hits.append(path.as_posix())
+        elif path.name.lower() == "index.html":
+            web_hits.append(path.as_posix())
+        elif any(part in {"pages", "public", "routes", "views"} for part in lower.split("/")):
+            web_hits.append(path.as_posix())
+    web_file_count = sum(extension_counts.get(extension, 0) for extension in WEB_EXTENSIONS)
+    has_web_config = any(name in WEB_CONFIG_NAMES for name in names)
+    has_html_entry = any(name == "index.html" for name in names)
+    if has_web_config or has_html_entry or web_file_count >= 3:
+        return {
+            "template": "website",
+            "confidence": "high" if has_web_config or has_html_entry else "medium",
+            "reason_codes": [
+                f"web_file_count={web_file_count}",
+                *sorted(set(web_hits))[:8],
+            ],
+        }
+
+    entry_hits = sorted(
+        path.as_posix() for path in paths if path.name.lower() in ENTRY_NAMES
+    )
+    manifest_hits = sorted(
+        path.as_posix() for path in paths if path.name.lower() in MANIFEST_NAMES
+    )
+    return {
+        "template": "program",
+        "confidence": "high" if entry_hits or manifest_hits else "medium",
+        "reason_codes": [
+            "program_is_conservative_fallback",
+            *entry_hits[:5],
+            *manifest_hits[:5],
+        ],
+    }
+
+
 def run_git(root: Path, args: list[str]) -> str | None:
     try:
         completed = subprocess.run(
@@ -551,7 +627,7 @@ def main() -> int:
             versions = versions[:300]
 
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": dt.datetime.now(tz=dt.timezone.utc).isoformat(),
         "source": {
             "kind": source_kind,
@@ -573,6 +649,7 @@ def main() -> int:
             sorted(extensions.items(), key=lambda item: (-item[1], item[0]))
         ),
         "language_file_counts": language_counts(extensions),
+        "readme_template_recommendation": recommend_readme_template(files, extensions),
         "key_files": {key: sorted(value) for key, value in sorted(categories.items())},
         "version_evidence": versions,
         "git_evidence": git,
