@@ -235,6 +235,29 @@ WEB_CONFIG_NAMES = {
 }
 WEB_EXTENSIONS = {".html", ".htm", ".css", ".scss", ".less", ".jsx", ".tsx", ".vue", ".svelte"}
 
+EDUCATION_DOCUMENT_EXTENSIONS = {
+    ".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx",
+    ".odt", ".ods", ".odp", ".rtf", ".md", ".txt", ".csv",
+}
+EDUCATION_CODE_EXTENSIONS = set().union(*LANGUAGE_EXTENSIONS.values())
+EDUCATION_STRONG_TOKENS = (
+    "考试复习", "学习资料", "课程资料", "课程笔记", "课程学习", "课程复习",
+    "模拟试卷", "模拟题", "题库", "知识点", "错题", "答案解析",
+    "历年试题", "教学大纲", "课程课件",
+    "期末复习", "期中复习", "复习计划", "课程总结", "教材", "习题",
+    "试卷", "试题", "讲义", "课件", "考点", "学习笔记",
+    "exam-prep", "exam-preparation", "exam-material", "exam-notes",
+    "mock-exam", "question-bank", "study-material", "study-guide",
+    "study-notes", "revision", "textbook", "lecture-notes",
+    "course-materials", "course-notes",
+    "syllabus", "practice-questions",
+)
+EDUCATION_CONTEXT_TOKENS = (
+    "考试", "复习", "学习", "课程", "教材", "题目", "试题", "试卷",
+    "知识点", "答案", "解析", "考点", "exam", "study", "course",
+    "textbook", "revision", "practice", "lecture",
+)
+
 
 @dataclass
 class ProjectFile:
@@ -408,6 +431,10 @@ def classify_file(path: str) -> set[str]:
         categories.add("configuration")
     if "license" in lower_name or "licence" in lower_name or lower_name == "copying":
         categories.add("license")
+    if suffix in EDUCATION_DOCUMENT_EXTENSIONS and any(
+        token in pure.as_posix().lower() for token in EDUCATION_STRONG_TOKENS
+    ):
+        categories.add("education_material")
     return categories
 
 
@@ -462,9 +489,11 @@ def language_counts(extension_counts: collections.Counter[str]) -> dict[str, int
 
 
 def recommend_readme_template(
-    files: list[ProjectFile], extension_counts: collections.Counter[str]
+    files: list[ProjectFile],
+    extension_counts: collections.Counter[str],
+    root_name: str = "",
 ) -> dict[str, object]:
-    """Recommend exactly one primary README template from project-shape evidence."""
+    """Recommend one README template from the repository's primary deliverable."""
     paths = [PurePosixPath(item.path) for item in files]
     lower_paths = [path.as_posix().lower() for path in paths]
     names = [path.name.lower() for path in paths]
@@ -480,6 +509,56 @@ def recommend_readme_template(
             "template": "skill",
             "confidence": "high",
             "reason_codes": ["skill_md_present", *skill_hits[:5]],
+        }
+
+    # Education materials are selected only when they appear to be the primary
+    # deliverable, not merely because a software project mentions courses or exams.
+    education_name_hits = sorted(
+        path.as_posix()
+        for path in paths
+        if any(token in path.as_posix().lower() for token in EDUCATION_STRONG_TOKENS)
+    )
+    root_name_lower = root_name.lower()
+    root_education_signal = any(token in root_name_lower for token in EDUCATION_STRONG_TOKENS)
+    document_count = sum(
+        count for extension, count in extension_counts.items()
+        if extension in EDUCATION_DOCUMENT_EXTENSIONS
+    )
+    code_count = sum(
+        count for extension, count in extension_counts.items()
+        if extension in EDUCATION_CODE_EXTENSIONS
+    )
+    web_file_count_for_education = sum(
+        extension_counts.get(extension, 0) for extension in WEB_EXTENSIONS
+    )
+    education_content_hits: list[str] = []
+    for item in files:
+        if item.data is None:
+            continue
+        text = decode_text(item.data) or ""
+        lower_text = text.lower()
+        token_hits = sum(1 for token in EDUCATION_CONTEXT_TOKENS if token in lower_text)
+        if token_hits >= 3:
+            education_content_hits.append(item.path)
+    education_dominates = document_count > max(code_count, web_file_count_for_education)
+    education_primary = document_count >= 1 and (
+        (root_education_signal and education_dominates)
+        or (root_education_signal and document_count == 1 and code_count == 0 and web_file_count_for_education == 0)
+        or (len(education_name_hits) >= 2 and education_dominates)
+        or (len(education_content_hits) >= 2 and education_dominates)
+    )
+    if education_primary:
+        confidence = "high" if root_education_signal or len(education_name_hits) >= 3 else "medium"
+        return {
+            "template": "education",
+            "confidence": confidence,
+            "reason_codes": [
+                f"education_document_count={document_count}",
+                f"code_file_count={code_count}",
+                f"root_education_signal={str(root_education_signal).lower()}",
+                *education_name_hits[:8],
+                *(f"content_signal:{item}" for item in education_content_hits[:5]),
+            ],
         }
 
     web_hits: list[str] = []
@@ -649,7 +728,7 @@ def main() -> int:
             sorted(extensions.items(), key=lambda item: (-item[1], item[0]))
         ),
         "language_file_counts": language_counts(extensions),
-        "readme_template_recommendation": recommend_readme_template(files, extensions),
+        "readme_template_recommendation": recommend_readme_template(files, extensions, root_name),
         "key_files": {key: sorted(value) for key, value in sorted(categories.items())},
         "version_evidence": versions,
         "git_evidence": git,

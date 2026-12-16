@@ -1,4 +1,4 @@
 interface:
   display_name: "生成 README 与 LICENSE"
-  short_description: "按三类 README 与四类 LICENSE 模板生成并严格校验项目文档"
-  default_prompt: "Use $make-readme-and-license to inspect my project, choose or follow the requested README and LICENSE templates, and generate validated deliverables."
+  short_description: "按四类 README 与五类 LICENSE 模板生成并严格校验项目文档"
+  default_prompt: "Use $make-readme-and-license to inspect my project, automatically select or follow the requested README and LICENSE templates, fill only evidence-backed fields, and generate validated deliverables."

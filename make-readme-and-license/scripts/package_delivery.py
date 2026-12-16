@@ -15,6 +15,7 @@ SECONDARY_NAMES = {
     "skill": "README_skill.md",
     "program": "README_program.md",
     "website": "README_website.md",
+    "education": "README_education.md",
 }
 ALLOWED = {"README.md", "LICENSE.md", *SECONDARY_NAMES.values()}
 
@@ -83,7 +84,7 @@ def main() -> int:
         if selected_order is None:
             print(
                 "ERROR: --readme-templates must be a unique ordered list of skill, "
-                "program, website",
+                "program, website, education",
                 file=sys.stderr,
             )
             return 2

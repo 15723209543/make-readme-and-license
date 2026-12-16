@@ -64,6 +64,23 @@ README_TEMPLATES = {
         ),
         "date_rows": ("发布日期",),
     },
+    "education": {
+        "asset": "README模板-AI 考试与学习复习资料.md",
+        "secondary": "README_education.md",
+        "sha256": "C37411A377E10C937AC17B06576D4B3AF2161426945B70A877C3B67BF02304A1",
+        "required_sections": (
+            "一、项目基本信息", "二、资料简介与制作目的", "三、资料内容及目录结构",
+            "四、教材、教学材料及资料来源", "五、AI 生成方式与模型信息",
+            "六、人工审核及内容可信度", "七、考试适用性及考点分析声明",
+            "八、题目来源及原创性标注", "九、实际考试题目相似及完全一致特别说明",
+            "十、题目争议、投诉及证据核验", "十一、学校及教育教学管理责任边界",
+            "十二、人工智能生成内容标识", "十三、学术诚信与考试纪律",
+            "十四、隐私、信息安全及文件管理", "十五、版本控制与更新记录",
+            "十六、反馈、纠错及争议联系", "十七、使用许可与法律声明",
+            "十八、法律依据及参考文献", "十九、最终声明",
+        ),
+        "date_rows": (),
+    },
 }
 
 LICENSE_TEMPLATES = {
@@ -83,6 +100,10 @@ LICENSE_TEMPLATES = {
         "asset": "LICENSE-GPL-3.0-中英双语模版.md",
         "sha256": "D9D6709C35D4F5F9AF3ED4C0BF5BAF3FC35C9188EBBD62279BA3C6EDD169FEC8",
     },
+    "education": {
+        "asset": "LICENSE-AI考试复习资料生成模版.md",
+        "sha256": "5F2881A46D28E4C7A79851DB12B8BE574B249202FC4AC27704E7C583E3AA9C94",
+    },
 }
 
 README_ALIASES = {
@@ -97,6 +118,17 @@ README_ALIASES = {
     "web": "website",
     "网站": "website",
     "网站项目": "website",
+    "education": "education",
+    "study": "education",
+    "exam-study": "education",
+    "education-materials": "education",
+    "考试复习资料": "education",
+    "学习资料": "education",
+    "教育学习资料": "education",
+    "ai考试复习资料": "education",
+    "ai考试与学习复习资料": "education",
+    "考试与学习复习资料": "education",
+    "ai学习复习资料": "education",
 }
 
 LICENSE_ALIASES = {
@@ -109,6 +141,16 @@ LICENSE_ALIASES = {
     "gpl": "gpl-3.0",
     "gpl-3.0": "gpl-3.0",
     "gpl3": "gpl-3.0",
+    "education": "education",
+    "study": "education",
+    "exam-study": "education",
+    "education-materials": "education",
+    "考试复习资料": "education",
+    "学习资料": "education",
+    "教育学习资料": "education",
+    "ai考试复习资料": "education",
+    "ai考试复习资料专用": "education",
+    "ai学习与考试复习资料使用许可协议": "education",
 }
 
 AI_LABELS = re.compile(
@@ -118,6 +160,9 @@ AI_LABELS = re.compile(
     re.I,
 )
 README_PLACEHOLDER = re.compile(r"【[^】\r\n]{1,300}】|\[作者邮箱号\]")
+EDUCATION_PLACEHOLDER = re.compile(
+    r"【[^】\r\n]{1,300}】|\[(?!\d+\])([^\]\r\n]{1,300})\](?!\()"
+)
 EMAIL = re.compile(r"^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$", re.I)
 GITHUB = re.compile(
     r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$",
@@ -170,24 +215,24 @@ NUMBERED_H4 = re.compile(r"^#### (?P<local>\d+)\. (?P<title>[^\r\n]+)(?P<eol>\r?
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("delivery", help="Completed folder")
-    parser.add_argument("--project-name", required=True)
-    parser.add_argument("--english-name", required=True)
-    parser.add_argument("--current-version", required=True)
-    parser.add_argument("--author", required=True)
-    parser.add_argument("--contact", required=True)
-    parser.add_argument("--repository", required=True)
+    parser.add_argument("--project-name", default="")
+    parser.add_argument("--english-name", default="")
+    parser.add_argument("--current-version", default="")
+    parser.add_argument("--author", default="")
+    parser.add_argument("--contact", default="")
+    parser.add_argument("--repository", default="")
     parser.add_argument(
         "--readme-templates",
         default="auto",
         help=(
-            "Comma-separated ordered templates: skill, program, website. The first is "
+            "Comma-separated ordered templates: skill, program, website, education. The first is "
             "README.md; later choices use README_<type>.md. auto validates one README."
         ),
     )
     parser.add_argument(
         "--license-template",
         default="custom",
-        help="Exactly one of: custom, mit, apache-2.0, gpl-3.0",
+        help="Exactly one of: custom, mit, apache-2.0, gpl-3.0, education",
     )
     parser.add_argument(
         "--generation-date",
@@ -229,7 +274,8 @@ def normalized_version(value: str) -> str:
 
 
 def normalize_readme_key(value: str) -> str | None:
-    return README_ALIASES.get(value.strip().lower())
+    normalized = re.sub(r"\s+", "", value.strip().lower())
+    return README_ALIASES.get(normalized)
 
 
 def parse_readme_keys(raw: str, errors: list[str]) -> tuple[list[str], bool]:
@@ -254,7 +300,8 @@ def parse_readme_keys(raw: str, errors: list[str]) -> tuple[list[str], bool]:
 
 
 def normalize_license_key(raw: str, errors: list[str]) -> str:
-    key = LICENSE_ALIASES.get(raw.strip().lower())
+    normalized = re.sub(r"\s+", "", raw.strip().lower())
+    key = LICENSE_ALIASES.get(normalized)
     if key is None:
         errors.append(f"unknown LICENSE template: {raw}")
         return "custom"
@@ -296,24 +343,36 @@ def normalize_heading_number(line: str) -> str:
     return line
 
 
-def template_line_matches(template_line: str, result_line: str) -> bool:
-    template_line = normalize_heading_number(template_line)
-    result_line = normalize_heading_number(result_line)
-    matches = list(README_PLACEHOLDER.finditer(template_line))
+def placeholder_pattern_for_readme(key: str) -> re.Pattern[str]:
+    return EDUCATION_PLACEHOLDER if key == "education" else README_PLACEHOLDER
+
+
+def template_line_matches(
+    template_line: str,
+    result_line: str,
+    placeholder_pattern: re.Pattern[str] = README_PLACEHOLDER,
+) -> bool:
+    template_line = normalize_heading_number(template_line).rstrip("\r\n")
+    result_line = normalize_heading_number(result_line).rstrip("\r\n")
+    matches = list(placeholder_pattern.finditer(template_line))
     if not matches:
         return result_line == template_line
     cursor = 0
     parts = [r"\A"]
     for match in matches:
         parts.append(re.escape(template_line[cursor : match.start()]))
-        parts.append(r"[^\r\n]+?")
+        parts.append(r"[^\r\n]*?")
         cursor = match.end()
     parts.append(re.escape(template_line[cursor:]))
     parts.append(r"\Z")
     return re.fullmatch("".join(parts), result_line) is not None
 
 
-def readme_matches_template(template: str, result: str) -> bool:
+def readme_matches_template(
+    template: str,
+    result: str,
+    placeholder_pattern: re.Pattern[str] = README_PLACEHOLDER,
+) -> bool:
     template_lines = template.splitlines(keepends=True)
     result_lines = result.splitlines(keepends=True)
     template_index = 0
@@ -321,11 +380,30 @@ def readme_matches_template(template: str, result: str) -> bool:
         while template_index < len(template_lines):
             template_line = template_lines[template_index]
             template_index += 1
-            if template_line_matches(template_line, result_line):
+            if template_line_matches(template_line, result_line, placeholder_pattern):
                 break
         else:
             return False
     return True
+
+
+def template_matches_with_optional_placeholder_lines(
+    template: str, result: str, placeholder_pattern: re.Pattern[str]
+) -> bool:
+    """Require every fixed template line; only placeholder-bearing lines may be omitted."""
+    template_lines = template.splitlines(keepends=True)
+    result_lines = result.splitlines(keepends=True)
+    result_index = 0
+    for template_line in template_lines:
+        if result_index < len(result_lines) and template_line_matches(
+            template_line, result_lines[result_index], placeholder_pattern
+        ):
+            result_index += 1
+            continue
+        if placeholder_pattern.search(template_line):
+            continue
+        return False
+    return result_index == len(result_lines)
 
 
 def infer_main_readme_template(
@@ -337,7 +415,8 @@ def infer_main_readme_template(
     matches = [
         key
         for key, template in templates.items()
-        if template is not None and readme_matches_template(template, readme)
+        if template is not None
+        and readme_matches_template(template, readme, placeholder_pattern_for_readme(key))
     ]
     if len(matches) != 1:
         errors.append(
@@ -409,6 +488,51 @@ def numbered_h2_titles(text: str) -> set[str]:
     return titles
 
 
+def chinese_numeral_value(value: str) -> int | None:
+    simple = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+    if value == "十":
+        return 10
+    if value.startswith("十") and len(value) == 2:
+        return 10 + simple.get(value[1], 0)
+    if value.endswith("十") and len(value) == 2:
+        return simple.get(value[0], 0) * 10
+    if "十" in value and len(value) == 3:
+        return simple.get(value[0], 0) * 10 + simple.get(value[2], 0)
+    return simple.get(value)
+
+
+def education_heading_errors(text: str, filename: str) -> list[str]:
+    errors: list[str] = []
+    current_major: int | None = None
+    expected_major = 1
+    expected_minor = 1
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        major_match = re.match(r"^## ([一二三四五六七八九十]+)、", line)
+        if major_match:
+            actual = chinese_numeral_value(major_match.group(1))
+            if actual != expected_major:
+                errors.append(
+                    f"{filename} line {line_number} chapter number is {major_match.group(1)}; "
+                    f"expected {expected_major}"
+                )
+            current_major = expected_major
+            expected_major += 1
+            expected_minor = 1
+            continue
+        minor_match = re.match(r"^### (\d+)\.(\d+)\s+", line)
+        if minor_match:
+            major, minor = int(minor_match.group(1)), int(minor_match.group(2))
+            if current_major is None or major != current_major or minor != expected_minor:
+                errors.append(
+                    f"{filename} line {line_number} subsection number is {major}.{minor}; "
+                    f"expected {current_major}.{expected_minor}"
+                )
+            expected_minor += 1
+    if expected_major == 1:
+        errors.append(f"{filename} contains no numbered education chapters")
+    return errors
+
+
 def valid_iso_date(value: str) -> bool:
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
         return False
@@ -425,8 +549,9 @@ def scan_shared(
     errors: list[str],
     warnings: list[str],
     allowed_template_emails: set[str] | None = None,
+    allow_ai_disclosure: bool = False,
 ) -> None:
-    if AI_LABELS.search(text):
+    if not allow_ai_disclosure and AI_LABELS.search(text):
         errors.append(f"{name} contains a prohibited generation-source label")
     for pattern in LOCAL_PATHS:
         if pattern.search(text):
@@ -463,10 +588,11 @@ def validate_readme(
     warnings: list[str],
     checks: list[str],
 ) -> None:
-    placeholders = README_PLACEHOLDER.findall(text)
+    placeholder_pattern = placeholder_pattern_for_readme(key)
+    placeholders = placeholder_pattern.findall(text)
     if placeholders:
         errors.append(f"{filename} contains {len(placeholders)} unresolved placeholder(s)")
-    if not readme_matches_template(template, text):
+    if not readme_matches_template(template, text, placeholder_pattern):
         errors.append(
             f"{filename} does not preserve the selected {key} README template; only "
             "whole-placeholder replacement, evidence-based line/section deletion, and "
@@ -474,15 +600,25 @@ def validate_readme(
         )
     else:
         checks.append(f"retained-line template comparison OK: {filename} ({key})")
-    numbering_errors = heading_numbering_errors(text, filename)
-    if numbering_errors:
-        errors.extend(numbering_errors)
+    if key == "education":
+        numbering_errors = education_heading_errors(text, filename)
+        if numbering_errors:
+            errors.extend(numbering_errors)
+        else:
+            checks.append(f"education chapter numbering consecutive: {filename}")
+        for title in README_TEMPLATES[key]["required_sections"]:
+            if f"## {title}" not in text:
+                errors.append(f"{filename} is missing required core section: {title}")
     else:
-        checks.append(f"heading numbering consecutive: {filename}")
-    present_titles = numbered_h2_titles(text)
-    for title in README_TEMPLATES[key]["required_sections"]:
-        if title not in present_titles:
-            errors.append(f"{filename} is missing required core section: {title}")
+        numbering_errors = heading_numbering_errors(text, filename)
+        if numbering_errors:
+            errors.extend(numbering_errors)
+        else:
+            checks.append(f"heading numbering consecutive: {filename}")
+        present_titles = numbered_h2_titles(text)
+        for title in README_TEMPLATES[key]["required_sections"]:
+            if title not in present_titles:
+                errors.append(f"{filename} is missing required core section: {title}")
     if "## README 使用检查清单" in text or re.search(r"(?m)^- \[ \] ", text):
         errors.append(f"{filename} still contains the final template checklist")
     retained_labels = [
@@ -493,24 +629,28 @@ def validate_readme(
             f"{filename} still contains template authoring prompts: "
             + "；".join(retained_labels)
         )
-    filler_count = sum(len(pattern.findall(text)) for pattern in README_FILLER_PATTERNS)
-    if filler_count > 2:
-        errors.append(
-            f"{filename} contains excessive 不适用/未发现 filler ({filler_count}); "
-            "delete irrelevant template rows or sections"
-        )
-    if args.contact not in text:
+    if key != "education":
+        filler_count = sum(len(pattern.findall(text)) for pattern in README_FILLER_PATTERNS)
+        if filler_count > 2:
+            errors.append(
+                f"{filename} contains excessive 不适用/未发现 filler ({filler_count}); "
+                "delete irrelevant template rows or sections"
+            )
+    if args.contact and args.contact not in text:
         errors.append(f"{filename} does not contain the authorized contact email")
-    if args.repository not in text:
+    if args.repository and args.repository not in text:
         errors.append(f"{filename} does not contain the GitHub repository URL")
-    if "LICENSE.md" not in text:
+    if key == "education":
+        if "LICENSE" not in text:
+            errors.append(f"{filename} does not contain the template LICENSE reference")
+    elif "LICENSE.md" not in text:
         errors.append(f"{filename} does not contain the template LICENSE.md reference")
     version = normalized_version(args.current_version)
     if version and version not in text:
         errors.append(f"{filename} does not contain the current version")
-    if version and f"### v{version}" not in text:
+    if key != "education" and version and f"### v{version}" not in text:
         errors.append(f"{filename} does not contain the required current-version heading")
-    if generation_date_is_valid:
+    if generation_date_is_valid and key != "education":
         for label in README_TEMPLATES[key]["date_rows"]:
             row = f"| {label} | {args.generation_date} |"
             if row not in text:
@@ -525,7 +665,10 @@ def validate_readme(
                     f"{filename} retained version history must include the current "
                     "version and generation date"
                 )
-    scan_shared(filename, text, args.contact, errors, warnings)
+    scan_shared(
+        filename, text, args.contact, errors, warnings,
+        allow_ai_disclosure=(key == "education"),
+    )
 
 
 def main() -> int:
@@ -540,6 +683,19 @@ def main() -> int:
     checks: list[str] = []
     readme_keys, auto_readme = parse_readme_keys(args.readme_templates, errors)
     license_key = normalize_license_key(args.license_template, errors)
+    standard_license = license_key != "education"
+    if standard_license:
+        required_values = {
+            "project-name": args.project_name,
+            "english-name": args.english_name,
+            "current-version": args.current_version,
+            "author": args.author,
+            "contact": args.contact,
+            "repository": args.repository,
+        }
+        for label, value in required_values.items():
+            if not value.strip():
+                errors.append(f"--{label} is required for the selected standard LICENSE template")
     generation_date = args.generation_date.strip()
     args.generation_date = generation_date
     generation_date_is_valid = valid_iso_date(generation_date)
@@ -600,14 +756,15 @@ def main() -> int:
             + ", ".join(license_like)
         )
 
-    if not EMAIL.fullmatch(args.contact.strip()):
-        errors.append("contact must be an email address because the templates say 联系邮箱")
-    if not GITHUB.fullmatch(args.repository.strip()):
-        errors.append("repository must be an HTTPS GitHub repository URL")
-    if not re.fullmatch(r"\d{4}", args.year):
-        errors.append("year must be four digits")
-    elif generation_date_is_valid and args.year != expected_year:
-        errors.append("year must match the generation-date year")
+    if standard_license:
+        if not EMAIL.fullmatch(args.contact.strip()):
+            errors.append("contact must be an email address because the selected LICENSE template says 联系邮箱")
+        if not GITHUB.fullmatch(args.repository.strip()):
+            errors.append("repository must be an HTTPS GitHub repository URL")
+        if not re.fullmatch(r"\d{4}", args.year):
+            errors.append("year must be four digits")
+        elif generation_date_is_valid and args.year != expected_year:
+            errors.append("year must match the generation-date year")
 
     for filename, key in output_map.items():
         path = delivery / filename
@@ -636,14 +793,28 @@ def main() -> int:
         read_utf8(license_template_path, errors) if license_template_path.is_file() else None
     )
     if license_text is not None and license_template is not None:
-        expected_license = replace_license_fields(license_template, args)
-        if license_text != expected_license:
-            errors.append(
-                f"LICENSE.md differs from the selected {license_key} template beyond "
-                "the six permitted metadata substitutions"
-            )
+        if license_key == "education":
+            if EDUCATION_PLACEHOLDER.search(license_text):
+                errors.append("LICENSE.md contains unresolved education-template placeholders")
+            if not template_matches_with_optional_placeholder_lines(
+                license_template, license_text, EDUCATION_PLACEHOLDER
+            ):
+                errors.append(
+                    "LICENSE.md does not preserve the education LICENSE template; "
+                    "only placeholder substitution and omission of placeholder-bearing "
+                    "optional lines/rows are allowed"
+                )
+            else:
+                checks.append("education LICENSE fixed-text comparison OK")
         else:
-            checks.append(f"LICENSE exact-template comparison OK: {license_key}")
+            expected_license = replace_license_fields(license_template, args)
+            if license_text != expected_license:
+                errors.append(
+                    f"LICENSE.md differs from the selected {license_key} template beyond "
+                    "the six permitted metadata substitutions"
+                )
+            else:
+                checks.append(f"LICENSE exact-template comparison OK: {license_key}")
         template_emails = {
             value.lower() for value in EMAIL_IN_TEXT.findall(license_template)
         }
@@ -654,6 +825,7 @@ def main() -> int:
             errors,
             warnings,
             template_emails,
+            allow_ai_disclosure=(license_key == "education"),
         )
 
     report = {
